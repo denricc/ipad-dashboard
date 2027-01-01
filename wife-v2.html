@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="資訊屏" />
+<link rel="icon" href="data:," />
+<title>Bossa Nova 音樂相簿屏</title>
+
+<style>
+  * { -webkit-box-sizing: border-box; box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "PingFang TC", "PingFang HK", "Microsoft JhengHei", "Helvetica Neue", Arial, sans-serif;
+    background: #22303a; color: #1d2a2e; overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+  button { font-family: inherit; cursor: pointer; }
+
+  /* ---------- fixed 1024x768 stage, scaled to fit ---------- */
+  #stageWrap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; background: #22303a; }
+  #stage {
+    position: absolute; left: 0; top: 0; width: 1024px; height: 768px;
+    background: #e9efec; overflow: hidden;
+    -webkit-transform-origin: 0 0; transform-origin: 0 0;
+  }
+  #dimmer {
+    position: absolute; left: 0; top: 0; width: 1024px; height: 768px;
+    background: #000; opacity: 0; pointer-events: none; z-index: 50;
+    -webkit-transition: opacity 2s; transition: opacity 2s;
+  }
+  body.night #dimmer { opacity: 0.55; }
+
+  /* ---------- header ---------- */
+  #header {
+    position: relative; height: 184px; overflow: hidden;
+    background: #f6c99b;
+    background: -webkit-linear-gradient(top, #f9dcb4 0%, #f3bd8d 38%, #d9a58c 62%, #8fa8b5 100%);
+    background: linear-gradient(to bottom, #f9dcb4 0%, #f3bd8d 38%, #d9a58c 62%, #8fa8b5 100%);
+  }
+  #header svg.scene { position: absolute; left: 0; bottom: 0; width: 1024px; height: 184px; }
+  #clockBox { position: absolute; left: 30px; top: 14px; z-index: 2; color: #26313a; }
+  #clock { font-size: 96px; line-height: 1; font-weight: 300; letter-spacing: 1px; }
+  #clock .sec { font-size: 38px; font-weight: 400; color: #5a4636; margin-left: 8px; }
+  #dateLine { font-size: 25px; font-weight: 600; margin-top: 8px; }
+  #lunarLine { font-size: 19px; color: #fdf3e3; margin-top: 3px; text-shadow: 0 1px 3px rgba(38,49,58,.65); }
+  #dateLine { text-shadow: 0 1px 2px rgba(249,220,180,.7); }
+  #headRight { position: absolute; right: 28px; top: 16px; z-index: 2; text-align: right; color: #26313a; }
+  #headRight .place { font-size: 21px; font-weight: 700; }
+  #headRight .sub { font-size: 15px; color: #54453a; margin-top: 3px; }
+  #catBox { position: absolute; right: 118px; bottom: 6px; z-index: 2; width: 86px; height: 86px; }
+
+  /* ---------- main columns ---------- */
+  #main { position: relative; height: 538px; padding: 12px 14px 0 14px; }
+  .panel { background: #ffffff; border-radius: 14px; -webkit-box-shadow: 0 1px 4px rgba(30,45,55,.14); box-shadow: 0 1px 4px rgba(30,45,55,.14); }
+  #marketPanel { float: left; width: 606px; height: 526px; padding: 14px 18px 10px 18px; }
+  #sideCol { float: right; width: 374px; height: 526px; }
+  .panelTitle { font-size: 21px; font-weight: 700; color: #26313a; }
+  .panelTitle .note { float: right; font-size: 14px; font-weight: 400; color: #7a878d; padding-top: 5px; }
+
+  #hsiStrip {
+    margin-top: 10px; background: #f4f0e9; border-radius: 10px; padding: 9px 14px; height: 58px;
+  }
+  #hsiStrip .hsiName { float: left; font-size: 19px; font-weight: 700; padding-top: 9px; }
+  #hsiStrip .hsiName small { display: block; font-size: 12px; font-weight: 400; color: #8a7f72; }
+  #hsiStrip .hsiVal { float: right; text-align: right; }
+  #hsiStrip .hsiPrice { font-size: 30px; font-weight: 700; color: #c93a26; }
+  #hsiStrip .hsiPrice.down, #hsiStrip .hsiChg.down { color: #1e7a5a; }
+  #hsiStrip .hsiPrice.flat, #hsiStrip .hsiChg.flat { color: #40525a; }
+  #hsiStrip .hsiChg { font-size: 16px; font-weight: 600; color: #c93a26; margin-left: 10px; }
+
+  table#stockTable { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table#stockTable th {
+    font-size: 13px; color: #8a969c; font-weight: 400; text-align: right;
+    padding: 4px 6px; border-bottom: 1px solid #e3e9e7;
+  }
+  table#stockTable th:first-child { text-align: left; }
+  table#stockTable td {
+    font-size: 20px; text-align: right; padding: 0 6px; height: 41px;
+    border-bottom: 1px solid #eef2f0; vertical-align: middle; white-space: nowrap;
+  }
+  table#stockTable td.nameCell { text-align: left; }
+  .sName { font-weight: 600; font-size: 20px; }
+  .sCode { font-size: 13px; color: #8a969c; margin-left: 7px; }
+  .tag {
+    display: inline-block; font-size: 12px; line-height: 1; padding: 3px 6px;
+    border-radius: 6px; margin-left: 8px; vertical-align: 2px; font-weight: 600;
+  }
+  .tag.hold { background: #e7efe9; color: #2f6b4c; }
+  .tag.watch { background: #f3e9d8; color: #8a5f22; }
+  .price { font-weight: 700; font-size: 21px; }
+  .up { color: #c93a26; } .down { color: #1e8e5a; } .flat { color: #7a878d; }
+  .pctPill { display: inline-block; min-width: 76px; text-align: center; font-size: 16px; font-weight: 700; padding: 4px 6px; border-radius: 7px; }
+  .pctPill.up { background: #fbe9e4; } .pctPill.down { background: #e2f2e9; } .pctPill.flat { background: #eef1f0; }
+
+  #pager { margin-top: 8px; height: 40px; text-align: center; position: relative; }
+  .pageBtn {
+    width: 64px; height: 38px; font-size: 17px; border: 1px solid #d5dedb;
+    background: #f6f8f7; border-radius: 9px; color: #40525a;
+  }
+  #prevBtn { float: left; } #nextBtn { float: right; }
+  #dots { display: inline-block; padding-top: 11px; }
+  .dot {
+    display: inline-block; width: 13px; height: 13px; border-radius: 7px;
+    background: #ccd6d2; margin: 0 6px; border: none; padding: 0; vertical-align: middle;
+  }
+  .dot.on { background: #40525a; width: 30px; }
+  #pageLabel { font-size: 14px; color: #7a878d; margin-left: 10px; vertical-align: middle; }
+
+  /* ---------- weather ---------- */
+  #weatherPanel { height: 300px; padding: 12px 18px 8px 18px; overflow: hidden; }
+  #wxMain { margin-top: 2px; height: 88px; }
+  #wxIcon { float: left; width: 96px; text-align: center; font-size: 58px; line-height: 88px; color: #e8a13c; }
+  #wxTemp { float: left; font-size: 66px; font-weight: 300; line-height: 88px; color: #26313a; }
+  #wxTemp .deg { font-size: 34px; vertical-align: top; }
+  #wxCond { float: right; width: 118px; padding-top: 10px; text-align: right; }
+  #wxCond .cond { font-size: 23px; font-weight: 700; }
+  #wxCond .range { font-size: 16px; color: #7a878d; margin-top: 5px; }
+  #wxStats { clear: both; border-top: 1px solid #eef2f0; padding-top: 7px; font-size: 16px; color: #40525a; }
+  #wxStats span { margin-right: 20px; white-space: nowrap; }
+  #wxStats b { color: #26313a; }
+  #wxWarn {
+    display: none; margin-top: 7px; background: #fdf0e2; color: #9a5a14;
+    font-size: 14px; font-weight: 600; border-radius: 8px; padding: 5px 10px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #wxForecast { margin-top: 4px; }
+  .fcDay { float: left; width: 33.33%; text-align: center; border-left: 1px solid #eef2f0; padding: 2px 0; }
+  .fcDay:first-child { border-left: none; }
+  .fcDay .d { font-size: 14px; line-height: 1.25; color: #7a878d; }
+  .fcDay .i { font-size: 20px; line-height: 1.15; color: #e8a13c; }
+  .fcDay .t { font-size: 17px; line-height: 1.2; font-weight: 700; }
+  .fcDay .t small { color: #7a878d; font-weight: 400; }
+  #wxMsg { font-size: 15px; color: #9a5a14; margin-top: 8px; display: none; }
+
+  /* ---------- calendar ---------- */
+  #calPanel { height: 214px; margin-top: 12px; padding: 13px 18px 10px 18px; }
+  #weekRow { margin-top: 9px; }
+  .dayCell { float: left; width: 14.28%; text-align: center; padding: 6px 0 7px 0; border-radius: 10px; }
+  .dayCell .wd { font-size: 14px; color: #8a969c; }
+  .dayCell .md { font-size: 23px; font-weight: 600; margin-top: 2px; }
+  .dayCell.today { background: #26313a; }
+  .dayCell.today .wd { color: #b9c6cb; }
+  .dayCell.today .md { color: #ffffff; }
+  #todayTips { clear: both; margin-top: 10px; border-top: 1px solid #eef2f0; padding-top: 9px; font-size: 16px; line-height: 1.55; color: #40525a; }
+  #todayTips b { color: #26313a; }
+
+  /* ---------- footer ---------- */
+  #footer {
+    position: absolute; left: 0; bottom: 0; width: 1024px; height: 40px;
+    background: #26313a; color: #dfe8ea; font-size: 16px; line-height: 40px; padding: 0 18px;
+  }
+  #tickerText { float: left; max-width: 780px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #footerRight { float: right; color: #93a7ad; font-size: 14px; }
+
+  /* ---------- portrait prompt ---------- */
+  #rotatePrompt {
+    display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    background: #26313a; color: #f2ede4; text-align: center; z-index: 60; padding-top: 22%;
+  }
+  #rotatePrompt .big { font-size: 30px; font-weight: 700; margin-top: 18px; }
+  #rotatePrompt .small { font-size: 17px; color: #b9c6cb; margin-top: 10px; line-height: 1.6; padding: 0 34px; }
+  #rotatePrompt .arrow { font-size: 64px; color: #e8a13c; }
+  @media (orientation: portrait) and (max-width: 900px) {
+    html[data-hatch-view="app"] #stageWrap { display: none; }
+    html[data-hatch-view="app"] #rotatePrompt { display: block; }
+  }
+
+  /* ---------- widget ---------- */
+  #widget { display: none; }
+  html[data-hatch-view="widget"] #stageWrap, html[data-hatch-view="widget"] #rotatePrompt { display: none; }
+  html[data-hatch-view="widget"] body { overflow: hidden; }
+  html[data-hatch-view="widget"] #widget {
+    display: block; height: 100%; padding: 20px 24px; color: #26313a;
+    font-family: "PingFang TC", "PingFang HK", "Microsoft JhengHei", Arial, sans-serif;
+  }
+  #widget .wTime { font-size: 44px; font-weight: 300; line-height: 1.05; }
+  #widget .wDate { font-size: 14px; color: #7a878d; margin-top: 2px; }
+  #widget .wRow { margin-top: 12px; font-size: 15px; }
+  #widget .wRow b { font-size: 19px; }
+  #widget .wUp { color: #c93a26; font-weight: 700; }
+  html[data-hatch-size="small"] #widget .wRow.hsi { display: none; }
+  html[data-hatch-size="small"] #widget .wTime { font-size: 34px; }
+  @media (prefers-color-scheme: dark) {
+    html[data-hatch-view="widget"] #widget { color: #eef3f2; }
+    #widget .wDate { color: #9db0b6; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stageWrap">
+  <div id="stage">
+    <div id="header">
+      <svg class="scene" viewBox="0 0 1024 184" preserveAspectRatio="none" aria-hidden="true">
+        <circle cx="800" cy="72" r="40" fill="#e2703a" opacity="0.85"></circle>
+        <path d="M0,184 L0,120 L150,58 L300,118 L430,66 L580,124 L720,74 L860,126 L1024,84 L1024,184 Z" fill="#7d97a5" opacity="0.55"></path>
+        <path d="M0,184 L0,148 L190,96 L360,146 L540,100 L700,150 L880,108 L1024,146 L1024,184 Z" fill="#4e6b78" opacity="0.75"></path>
+        <path d="M0,184 L0,168 L260,138 L520,166 L780,140 L1024,166 L1024,184 Z" fill="#33505c"></path>
+        <path d="M872,52 q6,-6 12,0 q6,-6 12,0" stroke="#4c3f34" stroke-width="2.4" fill="none" stroke-linecap="round"></path>
+        <path d="M916,38 q5,-5 10,0 q5,-5 10,0" stroke="#4c3f34" stroke-width="2" fill="none" stroke-linecap="round"></path>
+      </svg>
+      <div id="clockBox">
+        <div id="clock">--:--<span class="sec">--</span></div>
+        <div id="dateLine">載入中…</div>
+        <div id="lunarLine">農曆載入中…</div>
+      </div>
+      <div id="catBox" aria-hidden="true">
+        <svg viewBox="0 0 100 100" width="86" height="86">
+          <ellipse cx="50" cy="88" rx="30" ry="7" fill="#26313a" opacity="0.25"></ellipse>
+          <path d="M28,86 q-4,-30 10,-42 l-3,-14 13,8 q2,-1 4,0 l13,-8 -3,14 q14,12 10,42 Z" fill="#23272b"></path>
+          <circle cx="42" cy="52" r="3.2" fill="#f4c95d"></circle>
+          <circle cx="58" cy="52" r="3.2" fill="#f4c95d"></circle>
+          <path d="M46,60 q4,3 8,0" stroke="#f4c95d" stroke-width="2" fill="none" stroke-linecap="round"></path>
+          <ellipse cx="72" cy="66" rx="11" ry="14" fill="#f4c95d"></ellipse>
+          <text x="72" y="72" font-size="13" font-weight="bold" fill="#9a5a14" text-anchor="middle">福</text>
+          <path d="M30,84 q-14,2 -16,-10" stroke="#23272b" stroke-width="6" fill="none" stroke-linecap="round"></path>
+        </svg>
+      </div>
+      <div id="headRight">
+        <div class="place">Bossa Nova</div>
+        <div class="sub" id="headSub">音樂 · 相簿 · 天氣</div>
+      </div>
+    </div>
+
+    <div id="main">
+      <div class="panel" id="marketPanel">
+        <div class="panelTitle">音樂相簿<span class="note">Bossa Nova · 世界風景輪播</span></div>
+        <div id="photoBox">
+          <img id="photoSlide" alt="世界旅遊風景照" />
+          <div id="photoSub">世界旅遊景點 · Wikimedia Commons</div>
+          <div id="photoCaption">世界風景</div>
+        </div>
+        <div id="musicBox">
+          <div id="modeTabs">
+            <button class="modeBtn on" id="modeRadio" type="button">電台串流</button>
+            <button class="modeBtn" id="modeYoutube" type="button">YouTube</button>
+            <button class="modeBtn" id="modeMp3" type="button">我的 MP3</button>
+          </div>
+          <div id="stationName">SomaFM Bossa Beyond</div>
+          <div id="stationDesc">Bossa Nova · Samba · 巴西輕爵士</div>
+          <div id="musicControls">
+            <button class="musicBtn" id="prevStation" type="button">‹ 上一台</button>
+            <button class="musicBtn" id="playBtn" type="button">▶ 播放</button>
+            <button class="musicBtn" id="nextStation" type="button">下一台 ›</button>
+            <span id="musicStatus">撳播放開始</span><audio id="nativeAudio" controls="controls" preload="none" style="display:block;width:100%;height:34px;margin-top:8px;"></audio>
+          </div>
+          <div id="youtubeLinks">
+            <a class="ytBtn" target="_blank" href="https://m.youtube.com/results?search_query=bossa+nova+classics+playlist">Bossa 經典</a>
+            <a class="ytBtn" target="_blank" href="https://m.youtube.com/results?search_query=antonio+carlos+jobim+bossa+nova">Jobim</a>
+            <a class="ytBtn" target="_blank" href="https://m.youtube.com/results?search_query=stan+getz+joao+gilberto+astrud+gilberto">Getz / Gilberto</a>
+          </div>
+          <div id="mp3Picker">
+            <input id="mp3Files" type="file" accept="audio/*" multiple="multiple" />
+            <span style="font-size:14px;color:#7a878d;">揀 MP3 後用上面播放掣</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="sideCol">
+        <div class="panel" id="weatherPanel">
+          <div class="panelTitle">沙田天氣<span class="note" id="wxUpdated">香港天文台</span></div>
+          <div id="wxMain">
+            <div id="wxIcon">☁</div>
+            <div id="wxTemp">--<span class="deg">°C</span></div>
+            <div id="wxCond">
+              <div class="cond" id="wxCondText">載入中</div>
+              <div class="range" id="wxRange"></div>
+            </div>
+          </div>
+          <div id="wxStats">
+            <span>濕度 <b id="wxHum">--%</b></span>
+            <span>過去一小時雨量 <b id="wxRain">-- 毫米</b></span>
+          </div>
+          <div id="wxWarn"></div>
+          <div id="wxForecast"></div>
+          <div id="wxMsg"></div>
+        </div>
+
+        <div class="panel" id="calPanel">
+          <div class="panelTitle">本週日曆<span class="note" id="calMonth"></span></div>
+          <div id="weekRow"></div>
+          <div id="todayTips"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="footer">
+      <div id="tickerText">歡迎使用資訊屏</div>
+      <div id="footerRight">Bossa Nova · 世界風景每15秒輪播 · 天氣每10分鐘更新</div>
+    </div>
+    <div id="dimmer"></div>
+  </div>
+</div>
+
+<div id="rotatePrompt">
+  <div class="arrow">⟳</div>
+  <div class="big">請打橫部 iPad</div>
+  <div class="small">資訊屏係 1024 × 768 橫屏設計，<br />打橫之後就會一屏顯示晒時鐘、沙田天氣同股票行情。</div>
+</div>
+
+<section id="widget">
+  <div class="wTime" id="wTime">--:--</div>
+  <div class="wDate" id="wDate"></div>
+  <div class="wRow">沙田 <b id="wTemp">--°C</b> <span id="wCond"></span></div>
+  <div class="wRow hsi">Bossa Nova 音樂相簿屏</div>
+</section>
+
+<script>
+/* ES5 only: iPad 3 / iOS 9 Safari compatible. No fetch, no arrow functions. */
+(function () {
+  var WEEK = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  var WEEK_SHORT = ["日", "一", "二", "三", "四", "五", "六"];
+
+  var warningText = "";
+  var lastDateKey = "";
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function esc(v) {
+    return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  /* ---- scale 1024x768 stage to fit screen ---- */
+  function fitStage() {
+    var w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    var scale = Math.min(w / 1024, h / 768);
+    var stage = $("stage");
+    var left = Math.round((w - 1024 * scale) / 2);
+    var top = Math.round((h - 768 * scale) / 2);
+    var t = "translate(" + left + "px," + top + "px) scale(" + scale + ")";
+    stage.style.webkitTransform = t;
+    stage.style.transform = t;
+  }
+  window.onresize = fitStage;
+  window.onorientationchange = function () { setTimeout(fitStage, 300); };
+
+  /* ---- XHR helper (no fetch on iOS 9) ---- */
+  function getJSON(url, ok, fail) {
+    var xhr = new XMLHttpRequest();
+    var done = false;
+    xhr.open("GET", url, true);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4 || done) return;
+      done = true;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { ok(JSON.parse(xhr.responseText)); }
+        catch (e) { if (fail) fail(); }
+      } else if (fail) { fail(); }
+    };
+    xhr.onerror = function () { if (!done) { done = true; if (fail) fail(); } };
+    setTimeout(function () {
+      if (!done) { done = true; try { xhr.abort(); } catch (e) {} if (fail) fail(); }
+    }, 15000);
+    xhr.send(null);
+  }
+
+  /* ---- clock / date / night dim ---- */
+  function tickClock() {
+    var now = new Date();
+    var hh = pad(now.getHours()), mm = pad(now.getMinutes()), ss = pad(now.getSeconds());
+    $("clock").innerHTML = hh + ":" + mm + '<span class="sec">' + ss + "</span>";
+    $("wTime").innerHTML = hh + ":" + mm;
+    var dateText = now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日 " + WEEK[now.getDay()];
+    $("dateLine").innerHTML = dateText;
+    $("wDate").innerHTML = dateText;
+    var hour = now.getHours();
+    if (hour >= 23 || hour < 7) {
+      if (document.body.className.indexOf("night") < 0) document.body.className += " night";
+      $("headSub").innerHTML = "夜間低光模式 · 小Win 陪你";
+    } else {
+      document.body.className = document.body.className.replace(/\s*night/g, "");
+      $("headSub").innerHTML = "音樂 · 相簿 · 天氣";
+    }
+    var key = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+    if (key !== lastDateKey) {
+      lastDateKey = key;
+      buildCalendar(now);
+      loadLunar(now);
+    }
+  }
+
+  function loadLunar(now) {
+    var d = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    getJSON("https://data.weather.gov.hk/weatherAPI/opendata/lunardate.php?date=" + d, function (data) {
+      if (data && data.LunarDate) {
+        $("lunarLine").textContent = "農曆 " + (data.LunarYear || "") + " " + data.LunarDate;
+      }
+    }, function () {
+      $("lunarLine").innerHTML = "農曆暫時未能載入";
+    });
+  }
+
+  /* ---- calendar + today tips ---- */
+  function buildCalendar(now) {
+    var day = now.getDay(); /* 0 Sun */
+    var mondayOffset = (day === 0) ? -6 : 1 - day;
+    var html = "";
+    var i, d;
+    for (i = 0; i < 7; i++) {
+      d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset + i);
+      var isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth();
+      html += '<div class="dayCell' + (isToday ? " today" : "") + '"><div class="wd">星期' +
+        WEEK_SHORT[d.getDay()] + '</div><div class="md">' + d.getDate() + "</div></div>";
+    }
+    $("weekRow").innerHTML = html;
+    $("calMonth").innerHTML = now.getFullYear() + "年" + (now.getMonth() + 1) + "月";
+
+    var tips;
+    var isNewYear = (now.getMonth() === 0 && now.getDate() === 1);
+    if (isNewYear) {
+      tips = "<b>今日提示</b>　元旦假期，港股休市<br />收市同 ETF 報告休息一日，新年快樂";
+    } else if (day >= 1 && day <= 5) {
+      tips = "<b>今日提示</b>　港股交易時段 09:30–16:00（公眾假期除外）<br />中午 8串1 · 16:42 收市報告 · 17:35 ETF 報告";
+    } else if (day === 6) {
+      tips = "<b>今日提示</b>　星期六，港股休市<br />留意賽馬日安排同下週部署";
+    } else {
+      tips = "<b>今日提示</b>　星期日，港股休市<br />晚上 20:48 每週總結";
+    }
+    $("todayTips").innerHTML = tips;
+  }
+
+
+  /* ---- Bossa Nova radio + photo slideshow ---- */
+  var STATIONS = [
+    { name: "SomaFM Bossa Beyond", desc: "Bossa Nova · Samba · AAC 64k（舊 iPad 優先）", url: "https://ice5.somafm.com/bossa-64-aac" },
+    { name: "HearMe Smooth Bossa Nova", desc: "Smooth Bossa Nova · Jazz · Chill", url: "https://radio.hearme.fm:8800/stream" },
+    { name: "SomaFM Bossa Beyond MP3", desc: "Bossa Nova · Samba · MP3 128k", url: "https://ice5.somafm.com/bossa-128-mp3" }
+  ];
+  var stationIdx = 0;
+  var audio = $("nativeAudio");
+  audio.preload = "none";
+  function setStation(i, autoplay) {
+    stationIdx = ((i % STATIONS.length) + STATIONS.length) % STATIONS.length;
+    var st = STATIONS[stationIdx];
+    $("stationName").textContent = st.name;
+    $("stationDesc").textContent = st.desc;
+    audio.src = st.url;
+    $("playBtn").innerHTML = "▶ 播放";
+    $("musicStatus").textContent = autoplay ? "載入中…" : "撳播放開始";
+    if (autoplay) playMusic();
+  }
+  function playMusic() {
+    $("musicStatus").textContent = "載入中…";
+    var p = audio.play();
+    if (p && p.catch) p.catch(function () { $("musicStatus").textContent = "未能播放，請再撳一次"; });
+  }
+  $("playBtn").onclick = function () {
+    if (audio.paused) { playMusic(); }
+    else { audio.pause(); $("playBtn").innerHTML = "▶ 播放"; $("musicStatus").textContent = "已暫停"; }
+  };
+  $("prevStation").onclick = function () { if (musicMode === "mp3") setMp3(mp3Idx - 1, !audio.paused); else setStation(stationIdx - 1, !audio.paused); };
+  $("nextStation").onclick = function () { if (musicMode === "mp3") setMp3(mp3Idx + 1, !audio.paused); else setStation(stationIdx + 1, !audio.paused); };
+  audio.onplaying = function () { $("playBtn").innerHTML = "❚❚ 暫停"; $("musicStatus").textContent = "播放中"; };
+  audio.onerror = function () { $("playBtn").innerHTML = "▶ 播放"; $("musicStatus").textContent = "電台暫時未能連接"; };
+  setStation(0, false);
+
+
+  var musicMode = "radio";
+  var mp3Tracks = [];
+  var mp3Idx = 0;
+  function setMode(mode) {
+    musicMode = mode;
+    $("modeRadio").className = "modeBtn" + (mode === "radio" ? " on" : "");
+    $("modeYoutube").className = "modeBtn" + (mode === "youtube" ? " on" : "");
+    $("modeMp3").className = "modeBtn" + (mode === "mp3" ? " on" : "");
+    $("youtubeLinks").style.display = mode === "youtube" ? "block" : "none";
+    $("mp3Picker").style.display = mode === "mp3" ? "block" : "none";
+    $("musicControls").style.display = mode === "youtube" ? "none" : "block";
+    if (mode === "radio") setStation(stationIdx, false);
+    if (mode === "youtube") {
+      audio.pause();
+      $("stationName").textContent = "YouTube Bossa Nova";
+      $("stationDesc").textContent = "撳下面分類開 YouTube；舊 iPad 未必穩定";
+    }
+    if (mode === "mp3") {
+      $("stationName").textContent = mp3Tracks.length ? mp3Tracks[mp3Idx].name : "我的 MP3";
+      $("stationDesc").textContent = mp3Tracks.length ? ("第 " + (mp3Idx + 1) + " / " + mp3Tracks.length + " 首") : "揀手機／雲端入面嘅 MP3 檔案";
+      $("musicStatus").textContent = mp3Tracks.length ? "撳播放開始" : "未揀歌";
+    }
+  }
+  $("modeRadio").onclick = function () { setMode("radio"); };
+  $("modeYoutube").onclick = function () { setMode("youtube"); };
+  $("modeMp3").onclick = function () { setMode("mp3"); };
+  function setMp3(i, autoplay) {
+    if (!mp3Tracks.length) return;
+    mp3Idx = ((i % mp3Tracks.length) + mp3Tracks.length) % mp3Tracks.length;
+    audio.src = mp3Tracks[mp3Idx].url;
+    $("stationName").textContent = mp3Tracks[mp3Idx].name;
+    $("stationDesc").textContent = "第 " + (mp3Idx + 1) + " / " + mp3Tracks.length + " 首";
+    $("playBtn").innerHTML = "▶ 播放";
+    $("musicStatus").textContent = autoplay ? "載入中…" : "撳播放開始";
+    if (autoplay) playMusic();
+  }
+  $("mp3Files").onchange = function () {
+    mp3Tracks = [];
+    for (var i = 0; i < this.files.length; i++) {
+      mp3Tracks.push({ name: this.files[i].name.replace(/\.[^.]+$/, ""), url: URL.createObjectURL(this.files[i]) });
+    }
+    if (mp3Tracks.length) setMp3(0, false);
+  };
+  audio.onended = function () { if (musicMode === "mp3") setMp3(mp3Idx + 1, true); };
+
+  var SCENES = [{"title": "法國巴黎 · 艾菲爾鐵塔", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/960px-Tour_Eiffel_Wikimedia_Commons.jpg"}, {"title": "日本京都 · 伏見稻荷大社", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine%2C_Kyoto%2C_Japan.jpg/960px-Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine%2C_Kyoto%2C_Japan.jpg"}, {"title": "希臘聖托里尼 · 伊亞", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Oia%2C_Santorini%2C_Greece.jpg/960px-Oia%2C_Santorini%2C_Greece.jpg"}, {"title": "瑞士 · 馬特洪峰", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Matterhorn.jpg/960px-Matterhorn.jpg"}, {"title": "加拿大班夫 · 夢蓮湖", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Moraine_Lake_17092005.jpg/960px-Moraine_Lake_17092005.jpg"}, {"title": "巴西里約熱內盧", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Rio_de_Janeiro_from_Corcovado.jpg/960px-Rio_de_Janeiro_from_Corcovado.jpg"}, {"title": "澳洲悉尼 · 歌劇院", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Sydney_Opera_House_-_Dec_2008.jpg/960px-Sydney_Opera_House_-_Dec_2008.jpg"}, {"title": "冰島 · 斯科加瀑布", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Sk%C3%B3gafoss%2C_Iceland%2C_20230501_1444_3968.jpg/960px-Sk%C3%B3gafoss%2C_Iceland%2C_20230501_1444_3968.jpg"}, {"title": "中國 · 萬里長城", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/The_Great_Wall_of_China_at_Jinshanling-edit.jpg/960px-The_Great_Wall_of_China_at_Jinshanling-edit.jpg"}, {"title": "土耳其卡帕多奇亞 · 熱氣球", "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Balloons_At_Cappadocia_%2858997524%29.jpeg/960px-Balloons_At_Cappadocia_%2858997524%29.jpeg"}];
+  var sceneIdx = 0;
+  var sceneFails = 0;
+  function showScene() {
+    var sc = SCENES[sceneIdx % SCENES.length];
+    var el = $("photoSlide");
+    $("photoCaption").textContent = sc.title;
+    $("photoSub").textContent = "世界旅遊景點 · 載入中…";
+    el.onload = function () {
+      sceneFails = 0;
+      el.style.opacity = "1";
+      $("photoSub").textContent = "世界旅遊景點 · Wikimedia Commons";
+    };
+    el.onerror = function () {
+      sceneFails++;
+      $("photoSub").textContent = "相片載入失敗，轉下一張…";
+      if (sceneFails < SCENES.length) { sceneIdx++; setTimeout(showScene, 800); }
+    };
+    el.style.opacity = "0.35";
+    el.src = sc.url;
+    sceneIdx++;
+  }
+  showScene();
+  setInterval(showScene, 15000);
+  $("photoBox").onclick = showScene;
+
+  /* ---- weather (HKO open data) ---- */
+  function iconGlyph(code) {
+    code = parseInt(code, 10);
+    if (code === 50 || code === 70 || code === 90 || code === 92) return { g: "☀", t: "天晴" };
+    if (code === 51 || code === 71 || code === 91 || code === 93) return { g: "⛅", t: "部分時間有陽光" };
+    if (code === 52 || code === 72) return { g: "⛅", t: "短暫時間有陽光" };
+    if (code === 53 || code === 54 || code === 73 || code === 74) return { g: "☂", t: "有驟雨" };
+    if (code === 60 || code === 76) return { g: "☁", t: "多雲" };
+    if (code === 61) return { g: "☁", t: "密雲" };
+    if (code === 62 || code === 77) return { g: "☂", t: "微雨" };
+    if (code === 63) return { g: "☂", t: "有雨" };
+    if (code === 64) return { g: "☂", t: "大雨" };
+    if (code === 65) return { g: "⚡", t: "雷暴" };
+    if (code >= 80 && code <= 85) return { g: "☁", t: "有霧／煙霞" };
+    return { g: "☁", t: "多雲" };
+  }
+  function findPlace(list, place) {
+    if (!list) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].place === place) return list[i];
+    }
+    return null;
+  }
+  function loadWeather() {
+    getJSON("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc", function (data) {
+      $("wxMsg").style.display = "none";
+      var temp = data.temperature ? findPlace(data.temperature.data, "沙田") : null;
+      if (temp) {
+        $("wxTemp").innerHTML = esc(temp.value) + '<span class="deg">°C</span>';
+        $("wTemp").textContent = temp.value + "°C";
+      }
+      var hum = data.humidity && data.humidity.data && data.humidity.data[0];
+      if (hum) $("wxHum").textContent = hum.value + "%";
+      var rain = data.rainfall ? findPlace(data.rainfall.data, "沙田") : null;
+      if (rain) $("wxRain").textContent = (rain.max || 0) + " 毫米";
+      if (data.icon && data.icon[0]) {
+        var ic = iconGlyph(data.icon[0]);
+        $("wxIcon").innerHTML = ic.g;
+        $("wxCondText").innerHTML = ic.t;
+        $("wCond").innerHTML = ic.t;
+      }
+      warningText = "";
+      if (data.warningMessage && data.warningMessage.length) {
+        warningText = data.warningMessage.join(" ");
+        $("wxWarn").textContent = "⚠ " + warningText;
+        $("wxWarn").style.display = "block";
+      } else {
+        $("wxWarn").style.display = "none";
+      }
+      if (data.updateTime) {
+        var t = data.updateTime.substring(11, 16);
+        $("wxUpdated").textContent = "天文台 " + t + " 更新";
+      }
+      refreshTicker();
+    }, function () {
+      var msg = $("wxMsg");
+      msg.innerHTML = "天氣暫時未能更新，稍後會自動再試。";
+      msg.style.display = "block";
+      if ($("wxCondText").innerHTML === "載入中") $("wxCondText").innerHTML = "未有資料";
+    });
+
+    getJSON("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc", function (data) {
+      if (!data.weatherForecast || !data.weatherForecast.length) return;
+      var html = "";
+      var n = Math.min(3, data.weatherForecast.length);
+      for (var i = 0; i < n; i++) {
+        var f = data.weatherForecast[i];
+        var ic = iconGlyph(f.ForecastIcon);
+        var md = parseInt(f.forecastDate.substring(4, 6), 10) + "/" + parseInt(f.forecastDate.substring(6, 8), 10);
+        html += '<div class="fcDay"><div class="d">' + esc(md) + " " + esc(f.week || "") + '</div>' +
+          '<div class="i">' + ic.g + '</div>' +
+          '<div class="t">' + esc(f.forecastMaxtemp.value) + "° <small>/ " + esc(f.forecastMintemp.value) + "°</small></div></div>";
+      }
+      $("wxForecast").innerHTML = html;
+      var today = data.weatherForecast[0];
+      /* fnd starts tomorrow; only use as range hint label */
+      $("wxRange").textContent = "明日 " + today.forecastMintemp.value + "–" + today.forecastMaxtemp.value + "°C";
+    }, function () { /* keep previous forecast */ });
+  }
+
+  /* ---- footer ticker ---- */
+  var tickerIdx = 0;
+  var tickerItems = [];
+  function refreshTicker() {
+    tickerItems = [
+      "Bossa Nova 音樂相簿屏，撳播放開始聽歌",
+      "世界風景相每15秒輪播，撳相片可以即刻轉下一張",
+      "夜晚 23:00 至朝早 07:00 自動調暗，唔刺眼"
+    ];
+    if (warningText) tickerItems.unshift("天氣警告：" + warningText);
+  }
+  function tickTicker() {
+    if (!tickerItems.length) refreshTicker();
+    $("tickerText").textContent = tickerItems[tickerIdx % tickerItems.length];
+    tickerIdx++;
+  }
+
+  /* ---- init ---- */
+  fitStage();
+  tickClock();
+  setInterval(tickClock, 1000);
+  loadWeather();
+  setInterval(loadWeather, 10 * 60 * 1000);
+  refreshTicker();
+  tickTicker();
+  setInterval(tickTicker, 9000);
+})();
+</script>
+</body>
+</html>
