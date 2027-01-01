@@ -69,6 +69,8 @@
   #hsiStrip .hsiName small { display: block; font-size: 12px; font-weight: 400; color: #8a7f72; }
   #hsiStrip .hsiVal { float: right; text-align: right; }
   #hsiStrip .hsiPrice { font-size: 30px; font-weight: 700; color: #c93a26; }
+  #hsiStrip .hsiPrice.down, #hsiStrip .hsiChg.down { color: #1e7a5a; }
+  #hsiStrip .hsiPrice.flat, #hsiStrip .hsiChg.flat { color: #40525a; }
   #hsiStrip .hsiChg { font-size: 16px; font-weight: 600; color: #c93a26; margin-left: 10px; }
 
   table#stockTable { width: 100%; border-collapse: collapse; margin-top: 6px; }
@@ -226,10 +228,10 @@
 
     <div id="main">
       <div class="panel" id="marketPanel">
-        <div class="panelTitle">市場行情<span class="note">測試版快照 · 2026-12-31 收市</span></div>
+        <div class="panelTitle">市場行情<span class="note" id="marketNote">自動更新載入中</span></div>
         <div id="hsiStrip">
-          <div class="hsiName">恒生指數<small>2026-12-31 收市</small></div>
-          <div class="hsiVal"><span class="hsiPrice">22,773.48</span><span class="hsiChg">+49.67&nbsp;&nbsp;+0.22%</span></div>
+          <div class="hsiName">恒生指數<small id="hsiDate">2026-12-31 收市</small></div>
+          <div class="hsiVal"><span class="hsiPrice" id="hsiPrice">22,773.48</span><span class="hsiChg" id="hsiChg">+49.67&nbsp;&nbsp;+0.22%</span></div>
         </div>
         <table id="stockTable">
           <thead><tr><th>名稱</th><th>現價</th><th>升跌</th><th>升跌幅</th></tr></thead>
@@ -272,7 +274,7 @@
 
     <div id="footer">
       <div id="tickerText">歡迎使用資訊屏</div>
-      <div id="footerRight">股票為測試快照 · 天氣每10分鐘更新</div>
+      <div id="footerRight">股票自動更新 · 天氣每10分鐘更新</div>
     </div>
     <div id="dimmer"></div>
   </div>
@@ -297,7 +299,7 @@
   var WEEK = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   var WEEK_SHORT = ["日", "一", "二", "三", "四", "五", "六"];
 
-  /* [code, name, tag(持倉/自選), price, change, pct] — 2026-12-31 close snapshot */
+  /* [code, name, tag, price, change, pct] — embedded fallback; stocks.json overrides when available */
   var STOCKS = [
     ["0006","電能實業","持倉","65.35","+0.35","+0.54%"],
     ["0066","港鐵公司","持倉","31.40","+0.02","+0.06%"],
@@ -346,6 +348,8 @@
   var pageTimer = null;
   var warningText = "";
   var lastDateKey = "";
+  var marketUpdatedAt = "2026-12-31 收市";
+  var hsiText = "恒生指數 22,773.48，升 49.67 點（+0.22%）";
 
   function $(id) { return document.getElementById(id); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -508,6 +512,64 @@
   $("prevBtn").onclick = function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); goPage(page - 1); };
   $("marketPanel").onclick = function () { goPage(page + 1); };
 
+
+  /* ---- automatic stock updates from stocks.json (same GitHub Pages site) ---- */
+  function fmtNum(v, decimals) {
+    var n = Number(v);
+    if (!isFinite(n)) return "--";
+    var t = n.toFixed(decimals);
+    if (decimals > 2) t = t.replace(/0+$/, "").replace(/\.$/, ".00");
+    if (t.indexOf(".") >= 0 && t.split(".")[1].length < 2) t += "0";
+    return t;
+  }
+  function fmtSigned(v, decimals) {
+    var n = Number(v);
+    if (!isFinite(n)) return "--";
+    return (n > 0 ? "+" : "") + fmtNum(n, decimals);
+  }
+  function fmtPct(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return "--";
+    return (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+  }
+  function loadStocks() {
+    getJSON("stocks.json?t=" + new Date().getTime(), function (data) {
+      if (!data || !data.stocks || !data.stocks.length) return;
+      var rows = [];
+      for (var i = 0; i < data.stocks.length; i++) {
+        var q = data.stocks[i];
+        if (!q || !q.code || !q.name) continue;
+        rows.push([String(q.code), String(q.name), q.tag === "自選" ? "自選" : "持倉",
+          fmtNum(q.price, 3), fmtSigned(q.change, 3), fmtPct(q.pct)]);
+      }
+      if (rows.length >= 8) {
+        STOCKS = rows;
+        PAGE_COUNT = Math.ceil(STOCKS.length / PAGE_SIZE);
+        if (page >= PAGE_COUNT) page = 0;
+        renderPage();
+      }
+      if (data.updatedAt) {
+        marketUpdatedAt = String(data.updatedAt);
+        $("marketNote").textContent = "自動更新 · " + marketUpdatedAt;
+        $("hsiDate").textContent = marketUpdatedAt;
+      }
+      if (data.hsi) {
+        var h = data.hsi;
+        var dir = Number(h.change) > 0 ? "up" : (Number(h.change) < 0 ? "down" : "flat");
+        $("hsiPrice").textContent = fmtNum(h.price, 2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        $("hsiPrice").className = "hsiPrice " + dir;
+        $("hsiChg").innerHTML = fmtSigned(h.change, 2) + "&nbsp;&nbsp;" + fmtPct(h.pct);
+        $("hsiChg").className = "hsiChg " + dir;
+        hsiText = "恒生指數 " + $("hsiPrice").textContent + "，" +
+          (Number(h.change) >= 0 ? "升 " : "跌 ") + fmtNum(Math.abs(Number(h.change)), 2) +
+          " 點（" + fmtPct(h.pct) + "）";
+      }
+      refreshTicker();
+    }, function () {
+      $("marketNote").textContent = "未能更新 · 顯示上次快照";
+    });
+  }
+
   /* ---- weather (HKO open data) ---- */
   function iconGlyph(code) {
     code = parseInt(code, 10);
@@ -593,8 +655,8 @@
   var tickerItems = [];
   function refreshTicker() {
     tickerItems = [
-      "恒生指數 22,773.48，升 49.67 點（+0.22%），2026-12-31 收市",
-      "股票行情為測試版快照，正式版會接自動更新",
+      hsiText + "，" + marketUpdatedAt,
+      "股票行情自動更新，港股交易時段約每15分鐘檢查",
       "夜晚 23:00 至朝早 07:00 自動調暗，唔刺眼",
       "撳市場行情版面可以即刻轉頁，每 12 秒亦會自動轉頁"
     ];
@@ -612,6 +674,8 @@
   setInterval(tickClock, 1000);
   renderPage();
   restartPageTimer();
+  loadStocks();
+  setInterval(loadStocks, 5 * 60 * 1000);
   loadWeather();
   setInterval(loadWeather, 10 * 60 * 1000);
   refreshTicker();
